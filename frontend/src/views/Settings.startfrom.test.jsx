@@ -102,3 +102,21 @@ describe('Settings — planned sessions start from', () => {
     expect(mocks.S.startFrom).toBe('plan')
   })
 })
+
+describe('Settings — weights start from', () => {
+  const wrow = () => [...host.querySelectorAll('.lrow')].find(r => r.textContent.includes('Weights start from'))
+  it('reads an older profile as progression and switches to the last session, set by set', () => {
+    mount()
+    expect(wrow().textContent).toContain('Progression')
+    act(() => { wrow().click() })
+    const box = document.createElement('div')
+    document.body.appendChild(box)
+    const sheetRoot = createRoot(box)
+    act(() => sheetRoot.render(sheet(() => {})))
+    const option = [...box.querySelectorAll('button.lrow')].find(b => b.querySelector('.lrow-t')?.textContent === 'Your last session, set by set')
+    act(() => { option.click() })
+    act(() => sheetRoot.unmount())
+    box.remove()
+    expect(mocks.S.weightsFrom).toBe('last')
+  })
+})

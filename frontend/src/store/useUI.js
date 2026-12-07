@@ -146,7 +146,9 @@ const ownerDone = wk => !wk?.owner ? null : (elapsed, { abandoned = false } = {}
   const { idx, i } = wk.owner
   useStore.getState().update(s => {
     const st = s.active.entries[idx].sets[i]
-    st.sec = elapsed
+    // A timed cardio row (it has minutes, no seconds) logs minutes, as the workout screen does.
+    if (st.min != null && st.sec == null) st.min = Math.round(elapsed / 6) / 10
+    else st.sec = elapsed
     if (abandoned) { if (st.planSec == null) st.planSec = wk.total; return }
     delete st.planSec
     if (st.sides) return   // a per-side row is ticked side by side, on the workout screen

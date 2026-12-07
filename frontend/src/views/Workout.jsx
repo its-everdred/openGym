@@ -163,7 +163,8 @@ function ExerciseBlock({ entryIdx, compact, dense, editing, onToggle, onToggleSi
       const row = setSideField(e.sets[i], side, field, v)
       row.sides[side].weightOrigin = WEIGHT_ORIGIN_MANUAL
       e.sets[i] = row
-      e.sets = cascadeWeight(e.sets, i, v, side, e.target?.backoffStep)
+      // Only back-off sets follow an edited load (see setField).
+      if (e.target?.backoffStep) e.sets = cascadeWeight(e.sets, i, v, side, e.target.backoffStep)
     }, true)
   }
   // Drop/burst edits accept an optional `side` ('L'|'R'): present for a per-side row (edits that
@@ -601,7 +602,7 @@ function ExerciseBlock({ entryIdx, compact, dense, editing, onToggle, onToggleSi
       {col3 && (col3.eff ? effortCell(s, i, col3) : cell(s, i, col3, 'r inc'))}
       {/* A timed set is started, not typed: the timer counts the hold down and checks the
           set off itself. The checkbox stays for anyone who timed it on their own watch. */}
-      {timed && !editing && <button className="setgo" aria-label={t('Start set')} disabled={s.done || !!working}
+      {(timed || cardio) && !editing && <button className="setgo" aria-label={t('Start set')} disabled={s.done || !!working}
         onClick={() => onStartTimed(i)}><Icon name="play" /></button>}
       <Check checked={s.done} label={sideTagOf(s) ? t('Set {0} ({1}) done', setNumOf(s, i), sideTagOf(s)) : t('Set {0} done', setNumOf(s, i))} onChange={() => onToggle(i)} />
     </div>
@@ -1143,13 +1144,13 @@ function ActiveWorkout() {
     // Typing a duration IS the new plan, the same way ticking the row ends it: a plan a displaced
     // hold put aside must not outrank what you just typed, or the field would read 45 and the ▶
     // would still hold the 30 the row was asking for before.
-    if (field === 'sec') delete e.sets[i].planSec
-    // Changing a work set's weight cascades to the following inherited work sets, so a correction
-    // carries through without retyping every row while explicit manual exceptions stay put. A
-    // warm-up edit stays on its own row, and the later rungs keep their ramp loads.
+    if (field === 'sec' || field === 'min') delete e.sets[i].planSec
+    // A weight edit changes that set only: each set keeps its own load, so nudging one set of a
+    // 95/115/135 climb must not flatten the rest. Back-off sets are the exception — they are
+    // defined as steps below the top set (lib/backoff.js), so they follow it.
     if (field === 'w') {
       e.sets[i].weightOrigin = WEIGHT_ORIGIN_MANUAL
-      e.sets = cascadeWeight(e.sets, i, v, undefined, e.target?.backoffStep)
+      if (e.target?.backoffStep) e.sets = cascadeWeight(e.sets, i, v, undefined, e.target.backoffStep)
     }
   })
   const modeAt = idx => modeOf({ ...(A.entries[idx].target || {}), id: A.entries[idx].id })
@@ -1602,8 +1603,10 @@ function ActiveWorkout() {
     // what a part-held set managed would otherwise become the next hold's target — 3 seconds of a
     // 30 second plank, and every hold after it is 3 seconds. planSec keeps the plan aside until
     // the row is held to the end, ticked, or given a duration you typed yourself, and it never
-    // reaches S.workouts (lib/finish-workout.js).
-    const plan = (!e.sets[i].done && e.sets[i].planSec) || e.sets[i].sec || 45
+    // reaches S.workouts (lib/finish-workout.js). A cardio row is timed the same way, from its
+    // planned minutes (workout note, 2026-11-06: "add start timer to cardios").
+    const planned = modeAt(idx) === 'cardio' ? Math.round((Number(e.sets[i].min) || 20) * 60) : e.sets[i].sec
+    const plan = (!e.sets[i].done && e.sets[i].planSec) || planned || 45
     const owner = { idx, i }
     useUI.getState().startWork(plan, exerciseNameText(exOr(e.id)), holdDone(owner, plan, onFocusProgress), { idx, i, id: e.id })
     // After startWork: a hold it displaced has already written its seconds to its own row.
@@ -1627,11 +1630,16 @@ function ActiveWorkout() {
       // that displaces the hold, so the hand-back lands on a row that is already ticked. It
       // still wants the seconds (that is what was held, not the target), but a finished row has
       // no use for a plan set aside.
-      mutEntry(idx, en => { if (en.sets[i].planSec == null && !en.sets[i].done) en.sets[i].planSec = plan; en.sets[i].sec = elapsed })
+      mutEntry(idx, en => { if (en.sets[i].planSec == null && !en.sets[i].done) en.sets[i].planSec = plan; logHeld(idx, en.sets[i], elapsed) })
       return
     }
-    mutEntry(idx, en => { en.sets[i].sec = elapsed; delete en.sets[i].planSec })
+    mutEntry(idx, en => { logHeld(idx, en.sets[i], elapsed); delete en.sets[i].planSec })
     if (!useStore.getState().S.active.entries[idx].sets[i].done) toggle(idx, i, undefined, { quiet: chimed, onFocusProgress })
+  }
+  // A hold logs seconds; a timed cardio row logs minutes, to one decimal.
+  const logHeld = (idx, row, elapsed) => {
+    if (modeAt(idx) === 'cardio') row.min = Math.round(elapsed / 6) / 10
+    else row.sec = elapsed
   }
   // A hold that came back from a reload has no handler yet: this screen gives it its own.
   const holdDoneRef = useRef(holdDone)

@@ -197,10 +197,12 @@ describe('play on silent (Settings switch, WebKit only)', () => {
     expect(session.type).toBe('playback')
   })
 
-  it("off: hands the choice back to the browser ('auto')", () => {
+  // 'auto' let iOS take an exclusive session and pause the music playing alongside the app;
+  // 'ambient' is the category that mixes with it.
+  it("off: 'ambient', so the phone's music keeps playing under the beeps", () => {
     sound.setPlayOnSilent(true)
     sound.setPlayOnSilent(false)
-    expect(session.type).toBe('auto')
+    expect(session.type).toBe('ambient')
   })
 
   it('is a no-op in a browser without navigator.audioSession', () => {

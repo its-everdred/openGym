@@ -134,6 +134,41 @@ describe('buildSessionEntries', () => {
   // A session trained at a different weight in each set (a top set and lighter ones after it) is
   // the shape the lifter chose. Progression used to stamp one number on every row, so 60/55/50
   // came back as 60/60/60 and the lighter sets had to be typed in again every session.
+  // Settings → "Weights start from: Your last session, set by set" (weightsFrom 'last'). The
+  // lifter picks every load by hand and wants exactly those numbers back next time: a clean
+  // session must not be raised, and a ramp must not flatten into its heaviest set.
+  describe('weights from the last session, set by set', () => {
+    const last = (weights, reps, extra = {}) => ({
+      unit: 'lb', exWeights: {}, routines: [], weightsFrom: 'last', ...extra,
+      workouts: [{ d: '2026-11-29', routineIds: ['r'], entries: [{ id: '0043', target: { sets: weights.length, reps: 5, weight: Math.max(...weights) }, sets: weights.map((w, i) => ({ w, r: reps[i], done: true })) }] }],
+    })
+    const cfg = { id: '0043', sets: 5, reps: 5 }
+    const work = entry => entry.sets.filter(s => !isWarmupRow(s))
+
+    it('reopens a hit session at the very same per-set weights, not raised', () => {
+      const [entry] = buildSessionEntries(last([85, 95, 95, 115, 115], [5, 5, 5, 5, 5]), { id: 'r', ex: [cfg] })
+      expect(work(entry).map(s => s.w)).toEqual([85, 95, 95, 115, 115])
+      expect(entry.target.weight).toBeUndefined()   // no prescription moved the routine's target
+    })
+
+    it('takes the reps from the plan, not from last time', () => {
+      const [entry] = buildSessionEntries(last([80, 80], [15, 15]), { id: 'r', ex: [{ id: '0043', sets: 2, reps: 12 }] })
+      expect(work(entry).map(s => [s.w, s.r])).toEqual([[80, 12], [80, 12]])
+    })
+
+    it('progresses as before when the profile never chose', () => {
+      const st = last([115, 115, 115, 115, 115], [5, 5, 5, 5, 5], { weightsFrom: undefined })
+      const [entry] = buildSessionEntries(st, { id: 'r', prog: 'linear', ex: [cfg] })
+      expect(entry.plan.kind).toBe('up')
+      expect(work(entry).every(s => s.w > 115)).toBe(true)
+    })
+
+    it('still opens an excluded (deload) routine at its own numbers', () => {
+      const [entry] = buildSessionEntries(last([115, 115], [5, 5]), { id: 'r', excludeFromProgression: true, ex: [{ id: '0043', sets: 2, reps: 5, weight: 60 }] })
+      expect(work(entry).map(s => s.w)).toEqual([60, 60])
+    })
+  })
+
   describe('keeps each set\'s own weight from last time', () => {
     const shaped = (weights, reps, id = '0025', sets = weights.length) => ({
       unit: 'kg', exWeights: {}, routines: [],

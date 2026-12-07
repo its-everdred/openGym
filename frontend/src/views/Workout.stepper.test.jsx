@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => {
     startRest: vi.fn(),
     stopRest: vi.fn(),
     stopWork: vi.fn(),
+    startWork: vi.fn(),
     toast: vi.fn(),
   }
   state.storeSnapshot = () => ({
@@ -35,7 +36,7 @@ const mocks = vi.hoisted(() => {
     stopRest: state.stopRest,
     stopWork: state.stopWork,
     shiftRestOwner: vi.fn(),
-    startWork: vi.fn(),
+    startWork: state.startWork,
     toast: state.toast,
   })
   return state
@@ -203,5 +204,43 @@ describe('superset stepper — one tap moves one step', () => {
     await tap(stepperButton(0, 0, 0, 'Decrease'))
 
     expect(mocks.S.active.entries[0].sets[0].w).toBe(57.5)
+  })
+})
+
+// Workout note, 2026-11-28: "adjusting a single weight should not update every setting for that
+// workout". Sets are loaded one by one (a 95/115/135 climb), so a weight edit is that set's alone.
+describe('a weight edit stays on its own set', () => {
+  it('leaves the later open sets at their own weights', async () => {
+    await mount([exercise('press', [false, false, false], { sg: 'group' }), exercise('row', [false], { sg: 'group' })])
+    await tap(stepperButton(0, 0, 0, 'Increase'))
+    expect(mocks.S.active.entries[0].sets.map(s => s.w)).toEqual([62.5, 60, 60])
+  })
+
+  it('still carries a top-set edit through back-off sets, which are defined from it', async () => {
+    const e = exercise('press', [false, false, false], { sg: 'group' })
+    e.target.backoffStep = 2.5
+    await mount([e, exercise('row', [false], { sg: 'group' })])
+    await tap(stepperButton(0, 0, 0, 'Increase'))
+    expect(mocks.S.active.entries[0].sets.map(s => s.w)).toEqual([62.5, 60, 57.5])
+  })
+})
+
+// Workout note, 2026-11-06: "add start timer to cardios". A cardio row starts like a timed hold,
+// from its planned minutes, and what the timer ran is logged back as minutes.
+describe('cardio start timer', () => {
+  it('starts the work timer from the planned minutes and logs the minutes it ran', async () => {
+    const bike = { id: '0798', target: { mode: 'cardio', min: 15 }, sets: [{ min: 15, speed: 8, done: false }], sg: 'group' }
+    const startWork = mocks.startWork
+    {
+      await mount([bike, exercise('row', [false], { sg: 'group' })])
+      const go = container.querySelector('[data-exidx="0"] .setgo')
+      expect(go).toBeTruthy()
+      await tap(go)
+      expect(startWork).toHaveBeenCalledTimes(1)
+      expect(startWork.mock.calls[0][0]).toBe(900)
+      await act(async () => { startWork.mock.calls[0][2](600) })
+      expect(mocks.S.active.entries[0].sets[0].min).toBe(10)
+      expect(mocks.S.active.entries[0].sets[0].sec).toBeUndefined()
+    }
   })
 })
