@@ -143,8 +143,10 @@ export function unlock(enabled) {
 // a WebKit with the audio-session API (iOS 17+) on a device that has a ring/silent switch or its
 // Control Centre equivalent — iPhone, or an iPad (which reports itself as a Mac with a touch
 // screen). macOS Safari has the API but no switch, and other browsers have neither.
-// 'playback' ignores the switch; 'auto' is the browser's own choice (Ambient for a page like
-// this one). Applied by App.jsx whenever the setting is loaded or changed.
+// 'playback' ignores the switch. Off, the session is set to 'ambient' explicitly rather than left
+// to 'auto': 'auto' let iOS pick an exclusive category once the page played anything, which paused
+// the music the phone was playing. 'ambient' mixes with it. Applied by App.jsx whenever the
+// setting is loaded or changed.
 export const playOnSilentSupported = () => {
   if (typeof navigator === 'undefined' || !navigator.audioSession) return false
   return appleTouchDevice()
@@ -158,7 +160,7 @@ export const appleTouchDevice = () => {
 }
 export function setPlayOnSilent(on) {
   if (!playOnSilentSupported()) return
-  try { navigator.audioSession.type = on ? 'playback' : 'auto' } catch (e) { /* */ }
+  try { navigator.audioSession.type = on ? 'playback' : 'ambient' } catch (e) { /* */ }
 }
 
 // Settings → "Vibrate" (Discord, asierlama): the buzz at the end of a rest or a hold and on a set

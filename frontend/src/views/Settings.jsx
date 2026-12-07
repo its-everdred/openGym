@@ -530,6 +530,14 @@ export default function Settings({ page = null, find = null, via = null }) {
               { value: 'plan', label: t('Your plan'), subtitle: t('The routine’s sets and reps. Your history decides the weight.') },
               { value: 'last', label: t('Your last session'), subtitle: t('The reps you logged last time in that routine, carried over.') },
             ]} />
+          {/* Whose weights a planned session opens with (lib/session-start.js weightsFromLast).
+              Absent (an older profile) reads as progression. */}
+          <SelectRow icon="dumbbell" iconTint="var(--blue)" title={t('Weights start from')}
+            value={S.weightsFrom === 'last' ? 'last' : 'progress'} onChange={v => update(s => { s.weightsFrom = v })}
+            options={[
+              { value: 'progress', label: t('Progression'), subtitle: t('Your progression rule raises the weight when you earn it.') },
+              { value: 'last', label: t('Your last session, set by set'), subtitle: t('Each set opens at the weight that set lifted last time. Never raised for you.') },
+            ]} />
           <Row icon="stopwatch" iconTint="var(--orange)" title={t('Keep timing after target')}
             subtitle={t('Timed sets continue up to 15 extra minutes. Tap Done to log the actual duration.')}>
             <Switch aria-label={t('Keep timing after target')} checked={!!S.timedSetOvertime}

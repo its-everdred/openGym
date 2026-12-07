@@ -20,6 +20,15 @@ import { dbLoadFor, historyAs, ownedWeightsFor } from './dumbbells.js'
 export const startsFromLast = st => st?.startFrom === 'last'
 
 /**
+ * Where a planned session's weights come from (Settings → Sessions and timed sets). 'progress',
+ * the default: the progression policy decides. 'last': no progression at all — every work set
+ * opens at the weight that same set lifted the last time the exercise was trained, so a 95/115/135
+ * climb comes back as 95/115/135, not raised and not flattened to one number. Reps still follow
+ * startFrom. A profile that never chose reads as 'progress'.
+ */
+export const weightsFromLast = st => st?.weightsFrom === 'last'
+
+/**
  * One planned exercise, built the way a session builds it: the prescription, the rows it opens
  * with and the target it is judged against. The session start, a mid-session edit of the
  * exercise, and an exercise added to or swapped into a planned session all build through here,
@@ -34,7 +43,10 @@ export function buildPlannedEntry(stored, cfg, routine, { noProg = false } = {})
   const meaning = dbLoadFor(stored, cfg)
   const st = historyAs(stored, cfg.id, meaning)
   // `plan` is kept on the entry purely so the workout can explain the number it chose.
-  const plan = noProg ? { policy: 'off', kind: 'off' } : nextPrescription(st, cfg, routine)
+  // Weights from last time: no prescription, and the rows keep what buildSets read from history
+  // set by set (`useTarget` stays off, unlike an excluded routine, which opens at its own numbers).
+  const exact = !noProg && weightsFromLast(st)
+  const plan = noProg || exact ? { policy: 'off', kind: 'off' } : nextPrescription(st, cfg, routine)
   // The warm-up ramp and the prescription snap to the exercise's own increment (1.25 kg
   // plates exist), not the unit default; a timed exercise's `inc` is seconds, so it keeps the
   // default for its optional load.
@@ -46,7 +58,7 @@ export function buildPlannedEntry(stored, cfg, routine, { noProg = false } = {})
   // Back-off sets step down from the top set by the exercise's own step (lib/backoff.js), so
   // they build from one weight rather than last session's per-set weights.
   const backoffStep = modeOf(cfg) === 'reps' && backoffStepOf(cfg, st.unit) ? step : 0
-  const built = applyPrescription(buildSets(st, cfg, { step: ramp, rid: routine?.id, useTarget: plan.kind === 'off', planReps }), plan, ramp, barFloor(st, cfg.id), { keepShape: !backoffStep })
+  const built = applyPrescription(buildSets(st, cfg, { step: ramp, rid: routine?.id, useTarget: plan.kind === 'off' && !exact, planReps }), plan, ramp, barFloor(st, cfg.id), { keepShape: !backoffStep })
   const rows = backoffStep ? applyBackoff(built, backoffStep) : built
   const sets = applyIntensifierPlan(rows, cfg, dropGrid(st, cfg))
   const target = { ...cfg }
