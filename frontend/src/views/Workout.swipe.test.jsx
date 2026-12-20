@@ -82,6 +82,42 @@ afterEach(() => {
   document.documentElement.dir = 'ltr'
 })
 
+// With the set shortcuts off (the default) "Add set" had no way back on screen.
+describe('taking back a set you added', () => {
+  const button = label => [...container.querySelectorAll('button')].find(b => b.textContent.trim() === label)
+
+  it('offers Remove set only once there are more sets than planned, and Undo brings it back', () => {
+    setActive([entry('1001', [row(80, true), row(80, true)])])
+    render()
+    expect(button('Remove set')).toBeUndefined()
+    click(button('Add set'))
+    expect(sets()).toHaveLength(3)
+    click(button('Remove set'))
+    expect(sets()).toEqual([row(80, true), row(80, true)])
+    expect(button('Remove set')).toBeUndefined()
+    act(() => useUI.getState().runToastAction())
+    expect(sets()).toHaveLength(3)
+  })
+
+  it('does not take warm-ups for added sets', () => {
+    const warm = row(40, false, { phase: 'warmup', warmup: true })
+    setActive([entry('1001', [warm, row(80), row(80)], { target: { sets: 2, reps: 8 } })])
+    render()
+    expect(button('Remove set')).toBeUndefined()
+  })
+
+  it('counts a timed left/right pair as one set and removes both halves', () => {
+    const hold = side => ({ sec: 30, w: 0, done: false, side })
+    setActive([entry('1001', [hold('L'), hold('R')], { target: { sets: 1, mode: 'time', sec: 30, side: true } })])
+    render()
+    expect(button('Remove set')).toBeUndefined()
+    click(button('Add set'))
+    expect(sets()).toHaveLength(4)
+    click(button('Remove set'))
+    expect(sets()).toEqual([hold('L'), hold('R')])
+  })
+})
+
 describe('removing a set, and Undo', () => {
   it('removes the set, says which, and Undo puts the exact row back in its place', () => {
     const drop = row(80, true, { type: 'dropset', drops: [{ w: 60, r: 6 }], at: 5 })
