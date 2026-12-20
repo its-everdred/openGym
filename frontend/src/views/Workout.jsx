@@ -629,6 +629,10 @@ function ExerciseBlock({ entryIdx, compact, dense, editing, onToggle, onToggleSi
       {row}
     </SwipeRow>
   }
+  // More work sets than the plan asked for: the last one was added by hand, so it can be taken back
+  // here even with the set shortcuts off. A timed per-side L/R pair is one set (setNumberAt).
+  const lastSet = entry.sets.length - 1
+  const hasAddedSet = entry.target?.sets > 0 && lastSet > 0 && !isWarmupRow(entry.sets[lastSet]) && setNumberAt(entry.sets, lastSet) > entry.target.sets
   // Bottom right of the sets: how long the exercise took, for one done without the app (owner's call).
   const durationBtn = <Button size="sm" icon="timer" style={{ marginInlineStart: 'auto' }} onClick={onDuration}>
     {entry.durSec > 0 ? fmtDuration(entry.durSec) : t('Add duration')}</Button>
@@ -770,8 +774,9 @@ function ExerciseBlock({ entryIdx, compact, dense, editing, onToggle, onToggleSi
         <Button size="sm" icon="minus" disabled={entry.sets.length <= setSpanAt(entry.sets, entry.sets.length - 1)[1]} onClick={onRemoveSet}>{t('Remove set')}</Button>
         <Button size="sm" icon="plus" onClick={onAddSet}>{t('Add set')}</Button>
         {durationBtn}
-      </div> : <div className="row between">
+      </div> : <div className="row" style={{ flexWrap: 'wrap' }}>
         <Button size="sm" icon="plus" onClick={onAddSet}>{t('Add set')}</Button>
+        {hasAddedSet && <Button size="sm" icon="minus" onClick={() => onRemoveSetAt(lastSet)}>{t('Remove set')}</Button>}
         {durationBtn}
       </div>}
     </div>
